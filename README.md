@@ -1,101 +1,127 @@
-# Ecosistema AquaSmart - Arquitectura de Software
+# 🌊 Ecosistema AquaSmart - Diseño & Arquitectura de Software Distribuido
 
-Este repositorio contiene la implementación del ecosistema **AquaSmart**, un sistema distribuido y tolerante a fallos para el monitoreo de acuarios y la verificación de compatibilidad biológica de especies. 
+Bienvenido a **AquaSmart**, un ecosistema distribuido de nivel profesional diseñado para el monitoreo automatizado de acuarios exóticos y la validación inteligente de compatibilidad biológica. 
 
-El proyecto cumple con la totalidad de los requisitos técnicos solicitados en el enunciado:
-1.  **3 Aplicaciones Colaborativas**: Capa Transaccional, Capa de Ingesta IoT, y Capa Serverless (LocalStack Lambda).
-2.  **Exposición Centralizada**: Exposición federada a través de un **API Gateway**.
-3.  **Persistencia Híbrida en Docker**: PostgreSQL (relacional), InfluxDB (series temporales) y Redis (caché).
-4.  **Patrón de Colas**: RabbitMQ como broker para desacoplamiento y concurrencia.
-5.  **Patrón de Eventos Serverless**: Invocación por evento en un contenedor emulado de AWS Lambda (LocalStack).
-6.  **Patrones de Diseño de Código**: Implementación del patrón de diseño **Strategy** para la validación de compatibilidad biológica.
+Este proyecto fue desarrollado por **Erick Quinchiguango (AquaSmart)**, **Miguel Punin (EcoGrid)** y **Jordan Pozo (BioLoop)** como la solución consolidada para la evaluación de la materia *Diseño y Arquitectura de Software (ISWZ2202 - UDLA)*.
 
 ---
 
-## 1. Requisitos Previos
+## 🚀 La Arquitectura por Dentro (Explicada sin rodeos)
 
-Asegúrate de tener instalados:
-*   [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-*   [Docker Compose](https://docs.docker.com/compose/)
-*   Python 3.10 o superior (en el sistema host para el script de despliegue).
+En lugar de construir una aplicación monolítica tradicional, dividimos el sistema en **microservicios independientes y especializados** que se comunican de forma asíncrona mediante un broker de mensajería y eventos serverless.
 
----
-
-## 2. Instrucciones de Ejecución y Despliegue
-
-### Paso 1: Levantar la Infraestructura en Docker
-Levanta los contenedores del ecosistema (incluyendo LocalStack para las funciones Lambda y el Alert Bridge) con el siguiente comando:
-
-```bash
-docker-compose up --build
+```text
+                                  [ Capa Física IoT (Cliente) ]
+                                                │
+                                    (HTTP POST / Telemetría)
+                                                ▼
+                                    ┌───────────────────────┐
+                                    │      API GATEWAY      │ (Puerto 8000)
+                                    └───────────┬───────────┘
+                                                │ (Routing)
+                        ┌───────────────────────┴───────────────────────┐
+                        ▼                                               ▼
+            ┌───────────────────────┐                       ┌───────────────────────┐
+            │   Ingestion Service   │ (Puerto 8002)         │     Core Service      │ (Puerto 8001)
+            └───────────┬───────────┘                       └───────────┬───────────┘
+                        │                                               │
+             (Escritura │ Publicación                                   │ (Persistencia)
+             Temporal)  │ de Alerta                                     ▼
+                        ▼                                   ┌───────────────────────┐
+            ┌───────────────────────┐                       │     PostgreSQL DB     │ (Puerto 5432)
+            │       InfluxDB        │ (Puerto 8086)         └───────────┬───────────┘
+            └───────────────────────┘                                   ▲ (Cache-Aside)
+                                                                        ▼
+            ┌───────────────────────┐                       ┌───────────────────────┐
+            │    RabbitMQ Broker    │ (Puerto 5672)         │      Redis Cache      │ (Puerto 6379)
+            └───────────┬───────────┘                       └───────────────────────┘
+                        │ (Mensaje de Alerta)
+                        ▼
+            ┌───────────────────────┐
+            │     Alert Bridge      │ (Consumidor del evento)
+            └───────────┬───────────┘
+                        │ (Invocación Serverless Event)
+                        ▼
+            ┌───────────────────────┐
+            │   LocalStack Engine   │ (Puerto 4566)
+            │  ┌─────────────────┐  │
+            │  │  AWS Lambda     │  │ ──(Consulta HTTP)──> [ Core Service ]
+            │  │  handler.py     │  │
+            │  └─────────────────┘  │
+            └───────────────────────┘
 ```
 
-Esto levantará los siguientes servicios:
-*   `api_gateway` en puerto `8000` (Swagger expuesto en `http://localhost:8000/docs`)
-*   `localstack` en puerto `4566` (Emulador de AWS Lambda)
-*   `alert_bridge` (Consumidor puente entre RabbitMQ y LocalStack)
-*   `postgres_db` en puerto `5432`
-*   `redis_cache` en puerto `6379`
-*   `influx_db` en puerto `8086`
-*   `rabbitmq_broker` en puerto `5672` (consola en `http://localhost:15672`)
+### 🛡️ 1. El Guardián de la Puerta: API Gateway (`api_gateway`)
+Toda la comunicación externa con el frontend, app móvil o los dispositivos IoT pasa por este único punto.
+*   **Enrutamiento Inteligente**: Redirige dinámicamente las llamadas hacia la ingesta (`/api/v1/telemetry/*`) o hacia la capa transaccional (`/api/v1/core/*`).
+*   **Documentación Viva (Swagger Premium)**: Fusiona las especificaciones individuales de los microservicios en el arranque del sistema y expone un **Swagger UI interactivo y estilizado con relieve 3D en Light Mode**.
 
-### Paso 2: Desplegar la Función Lambda en LocalStack
-Desde una nueva terminal en tu máquina host, asegúrate de tener instalado `boto3` e inicia el despliegue automático de la función Lambda:
+### 🧪 2. El Motor Transaccional: Core Service (`core_service`)
+Maneja las entidades de negocio (usuarios, peceras, peces) y el catálogo biológico.
+*   **Patrón Strategy (SOLID/POO)**: La validación de compatibilidad biológica utiliza polimorfismo. Hay estrategias específicas para evaluar compatibilidad por parámetros químicos (pH), físicos (temperatura) y comportamiento agresivo de la especie.
+*   **Cache-Aside (Redis)**: Las lecturas del catálogo de especies se almacenan en caché para garantizar latencias mínimas y evitar saturar la base de datos relacional.
+*   **Persistencia Relacional (PostgreSQL)**: Almacena de forma estructurada los usuarios, peceras y sus peces.
 
+### 📡 3. El Devorador de Telemetría IoT: Ingestion Service (`ingestion_service`)
+Optimizado para recibir y almacenar ráfagas constantes de datos de sensores ESP32.
+*   **Series Temporales (InfluxDB)**: La telemetría se guarda directamente en InfluxDB, la cual está diseñada para soportar consultas analíticas complejas sobre datos históricos indexados en el tiempo.
+*   **Gestión de Alertas**: Si una lectura de pH, temperatura o amoníaco supera los límites seguros del acuario, el servicio publica un mensaje en la cola `aquasmart_alerts` en **RabbitMQ** y responde de inmediato al sensor, desacoplando el tiempo de procesamiento pesado.
+
+### ⚡ 4. El Cerebro Reactivo Serverless: Lambda & LocalStack
+Para cumplir con el requerimiento estricto de funciones *Serverless*, se refactorizó la arquitectura eliminando procesos persistentes redundantes:
+*   **LocalStack**: Emula el entorno cloud de AWS Lambda localmente.
+*   **Alert Bridge**: Un puente de eventos que consume la cola de alertas y dispara de forma asíncrona la función Lambda `notification_lambda` en LocalStack usando `boto3`.
+*   **AWS Lambda (`handler.lambda_handler`)**: La función se levanta de forma efímera únicamente cuando hay una alerta. Consulta al `core_service` por DNS interna de Docker (`http://core_service:8000`) para saber qué peces habitan el acuario afectado y emite un diagnóstico y sugerencias de tratamiento inmediatas en consola.
+
+---
+
+## 📈 Monitoreo en Tiempo Real (Prometheus + Grafana)
+Integrado de manera nativa en el ecosistema:
+*   **Prometheus (Puerto 9090)**: Raspa de forma automática las métricas operativas del broker de RabbitMQ (tasa de mensajes, tamaño de colas, consumidores activos).
+*   **Grafana (Puerto 3000)**: Expone un panel visual completo para monitorear el flujo de datos del ecosistema en tiempo real (Usuario: `admin` / Password: `admin`).
+
+---
+
+## 🛠️ Cómo Ponerlo a Correr (Paso a Paso)
+
+### 1. Iniciar la Infraestructura de Contenedores
+Levanta los 11 contenedores del ecosistema en segundo plano:
 ```bash
-# 1. Instalar la librería cliente de AWS en tu entorno Python
-pip install boto3
+docker-compose up --build -d
+```
 
-# 2. Ejecutar el script de empaquetado y despliegue
+### 2. Desplegar la Función Lambda en LocalStack
+Instala la librería de AWS y publica la función serverless comprimida:
+```bash
+# Asegúrate de usar tu entorno virtual de Python
+pip install boto3
 python notification_lambda/deploy_lambda.py
 ```
-*Este script comprimirá `handler.py` en un zip y registrará la función `notification_lambda` en el servicio local de LocalStack.*
+*Si la función ya está creada, el script actualizará automáticamente el código binario sin detener LocalStack.*
 
----
-
-## 3. Pruebas de Verificación y Demostración
-
-### A. Documentación Swagger Unificada
-Abre tu navegador e ingresa a:  
-👉 **`http://localhost:8000/docs`**
-
-Swagger interactivo expuesto por el API Gateway con un diseño claro premium y relieve 3D interactivo.
-
----
-
-### B. Probar el Flujo de Eventos Serverless (IoT -> RabbitMQ -> Bridge -> LocalStack Lambda)
-
-Envía una telemetría con parámetros biológicos extremos (simulando un fallo físico en el acuario):
-*   `ph`: 4.5 (Peligro de acidosis, objetivo = 6.2)
-*   `temp_c`: 32.0°C (Peligro de shock térmico, objetivo = 28.0°C)
-*   `ammonia`: 0.15 ppm (Tóxico y mortal, límite seguro = 0.05 ppm)
-
+### 3. Simular una Alerta de Ingesta (Prueba End-to-End)
+Envía un payload de telemetría con amoníaco sumamente tóxico (0.15 ppm) para activar el flujo de alarmas:
 ```bash
 curl -X POST "http://localhost:8000/api/v1/telemetry/telemetry" \
      -H "Content-Type: application/json" \
      -d "{\"aquarium_id\": 1, \"ph\": 4.5, \"temp_c\": 32.0, \"ammonia\": 0.15}"
 ```
 
-#### Trazabilidad del flujo completo:
-1.  **Ingesta IoT**: `ingestion_service` recibe los datos, los escribe en **InfluxDB** y, al detectar los parámetros fuera de rango, publica la alerta en la cola `aquasmart_alerts` en **RabbitMQ**.
-2.  **Puente de Eventos**: El contenedor `alert_bridge` consume el mensaje y realiza una llamada **boto3** invoking `notification_lambda` de forma asíncrona (`InvocationType='Event'`) en **LocalStack**.
-3.  **Ejecución de Lambda**: LocalStack levanta un contenedor independiente para ejecutar la función `handler.lambda_handler`. Este consulta al `core_service` vía HTTP para obtener los peces del acuario e imprime el diagnóstico en sus logs.
-
-#### Verificación de Logs:
-Revisa los logs del contenedor de LocalStack para observar la ejecución y el diagnóstico de la Lambda:
-```bash
-docker logs aquasmart_localstack
-```
-O también puedes monitorear los logs del puente de mensajería:
-```bash
-docker logs aquasmart_bridge
-```
+#### Trazabilidad del Log de Ejecución:
+*   Verifica los logs del puente de alertas:
+    ```bash
+    docker logs aquasmart_bridge
+    ```
+    *(Verás: `[Bridge] Invocando función Lambda 'notification_lambda' en LocalStack... Código de respuesta: 202`)*
+*   Verifica los logs del motor serverless para observar el reporte y los peces en riesgo:
+    ```bash
+    docker logs aquasmart_localstack
+    ```
 
 ---
 
-## 4. Estructura de Documentación
+## 🧑‍💻 Calidad de Software, Git y CI/CD
 
-Los entregables documentales obligatorios y análisis están en la carpeta `docs/`:
-*   **[Análisis de Arquitectura](docs/Analisis_Arquitectura.md)**: El análisis formal detallado de los 9 pilares (Caché, Balanceo, Indexación, Redundancia, Disponibilidad, Concurrencia, Latencia, Costos, Performance) y estrategias operativas.
-*   **[Modelo C4](docs/C4_Model.md)**: Diagramas interactivos de Contexto, Contenedores y Componentes escritos en Mermaid.
-*   **[Especificaciones Swagger](docs/Swagger_Specs.json)**: JSON estructurado de OpenAPI para importar directamente en Swagger Hub o Postman.
+*   **Pipeline de CI/CD**: El archivo `.github/workflows/ci_cd.yml` corre pruebas unitarias con `pytest`, valida el formateo de código con `flake8` y compila las imágenes de Docker automáticamente ante cada commit en la rama `main`.
+*   **Estrategia Git**: El repositorio local está limpio de archivos temporales mediante un `.gitignore` estricto y cuenta con un historial de commits semánticos estructurado.
+*   **Mantenibilidad de Logs**: Los logs se imprimen de forma directa y limpia gracias a la configuración de no-búfer (`PYTHONUNBUFFERED=1`) en todas las imágenes de Docker.
