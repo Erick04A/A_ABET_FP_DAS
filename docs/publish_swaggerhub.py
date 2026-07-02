@@ -52,7 +52,11 @@ def publish():
     
     try:
         with urllib.request.urlopen(req) as response:
-            res_body = json.loads(response.read().decode())
+            resp_data = response.read().decode()
+            try:
+                res_body = json.loads(resp_data)
+            except:
+                res_body = resp_data
             print("\n¡Publicación Exitosa!")
             print(f"Tu API ya está disponible en:")
             print(f"👉 https://app.swaggerhub.com/apis/{owner}/{api_name}/{version}")
