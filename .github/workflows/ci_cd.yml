@@ -1,0 +1,97 @@
+name: AquaSmart CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-python-version: '3.10'
+        cache: 'pip'
+
+    - name: Install Linting Tools
+      run: |
+        python -m pip install --upgrade pip
+        pip install flake8 pytest httpx black
+
+    - name: Run Flake8 Lint check
+      run: |
+        # Parar la ejecución si hay errores de sintaxis de Python o nombres no definidos
+        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+        # El resto del código se trata como advertencias. E501 es longitud de línea.
+        flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+
+    - name: Test Core Service
+      run: |
+        pip install -r core_service/requirements.txt
+        # Ejecutar pruebas unitarias mockeadas
+        python -m pytest core_service/ -v --exitfirst
+
+    - name: Test Ingestion Service
+      run: |
+        pip install -r ingestion_service/requirements.txt
+        # Ejecutar pruebas unitarias mockeadas
+        python -m pytest ingestion_service/ -v --exitfirst
+
+  docker-build:
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build Core Service Image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./core_service
+        push: false
+        tags: erickquin/aquasmart-core:latest
+
+    - name: Build Ingestion Service Image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./ingestion_service
+        push: false
+        tags: erickquin/aquasmart-ingestion:latest
+
+    - name: Build Alert Bridge Image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./alert_bridge
+        push: false
+        tags: erickquin/aquasmart-bridge:latest
+
+    - name: Build API Gateway Image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./api_gateway
+        push: false
+        tags: erickquin/aquasmart-gateway:latest
+
+  deploy-staging:
+    needs: docker-build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Simulate Cloud Infrastructure Deploy (AWS ECS/Fargate)
+      run: |
+        echo "Iniciando despliegue de contenedores en AWS ECS..."
+        echo "Desplegando core_service, ingestion_service, gateway y alert_bridge..."
+        echo "Actualizando función Serverless Lambda en AWS Lambda..."
+        echo "Despliegue simulado completado de forma exitosa en el ambiente de Staging."
