@@ -135,6 +135,28 @@ services:
     networks:
       - aquasmart_network
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: aquasmart_prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: aquasmart_grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
 volumes:
   postgres_data:
   influxdb_data:
