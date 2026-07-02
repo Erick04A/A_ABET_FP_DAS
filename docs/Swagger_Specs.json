@@ -1,0 +1,381 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Ecosistema AquaSmart - API Consolidada",
+    "version": "1.0.0",
+    "description": "Especificación consolidada y enrutada por el API Gateway para el ecosistema distribuido AquaSmart."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Salud del API Gateway",
+        "description": "Retorna el estado operativo del gateway y de las rutas configuradas.",
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string" },
+                    "gateway": { "type": "string" },
+                    "routing": { "type": "object" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/core/users": {
+      "post": {
+        "summary": "Registrar Usuario",
+        "description": "Crea un nuevo usuario en la base de datos relacional de AquaSmart.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Usuario creado exitosamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El nombre de usuario ya está registrado."
+          }
+        }
+      }
+    },
+    "/api/v1/core/users/{user_id}": {
+      "get": {
+        "summary": "Obtener Usuario",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuario no encontrado."
+          }
+        }
+      }
+    },
+    "/api/v1/core/aquariums": {
+      "post": {
+        "summary": "Registrar Pecera",
+        "description": "Registra una nueva pecera o acuario asociado a un usuario.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AquariumCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pecera creada exitosamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AquariumResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Usuario no encontrado."
+          }
+        }
+      }
+    },
+    "/api/v1/core/aquariums/{aquarium_id}": {
+      "get": {
+        "summary": "Obtener Pecera",
+        "description": "Retorna la información de la pecera y el listado de peces que contiene.",
+        "parameters": [
+          {
+            "name": "aquarium_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AquariumResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pecera no encontrada."
+          }
+        }
+      }
+    },
+    "/api/v1/core/species": {
+      "get": {
+        "summary": "Listar Catálogo de Especies",
+        "description": "Retorna el listado de especies de peces registradas en el catálogo biológico (Optimizado en caché Redis).",
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpeciesResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/core/compatibility/check": {
+      "post": {
+        "summary": "Verificar Compatibilidad Biológica",
+        "description": "Consulta si una especie es compatible con los peces que ya habitan en la pecera (Evaluación de patrones en caché).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompatibilityCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado de la verificación biológica",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompatibilityCheckResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/core/fish": {
+      "post": {
+        "summary": "Agregar Pez a Pecera",
+        "description": "Agrega físicamente una instancia de pez a la pecera. Valida previamente la compatibilidad biológica y arroja error 409 si es incompatible.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FishCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pez agregado exitosamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FishResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incompatibilidad detectada por el Motor de Reglas."
+          },
+          "404": {
+            "description": "Pecera o Especie no encontrada."
+          }
+        }
+      }
+    },
+    "/api/v1/telemetry/telemetry": {
+      "post": {
+        "summary": "Registrar Telemetría del Acuario",
+        "description": "Recibe los datos del microcontrolador ESP32 (pH, temp, amoníaco), los escribe en InfluxDB y publica alertas en RabbitMQ si hay peligro.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelemetryPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Telemetría procesada correctamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string" },
+                    "detail": { "type": "string" },
+                    "anomalies": {
+                      "type": "array",
+                      "items": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "UserCreate": {
+        "type": "object",
+        "required": ["username", "email", "password"],
+        "properties": {
+          "username": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string" }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "username": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "AquariumCreate": {
+        "type": "object",
+        "required": ["name", "user_id", "volume_liters"],
+        "properties": {
+          "name": { "type": "string" },
+          "user_id": { "type": "integer" },
+          "volume_liters": { "type": "number" },
+          "target_ph": { "type": "number", "default": 7.0 },
+          "target_temp_c": { "type": "number", "default": 24.0 },
+          "target_ammonia": { "type": "number", "default": 0.0 }
+        }
+      },
+      "SpeciesResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "common_name": { "type": "string" },
+          "scientific_name": { "type": "string" },
+          "min_ph": { "type": "number" },
+          "max_ph": { "type": "number" },
+          "min_temp_c": { "type": "number" },
+          "max_temp_c": { "type": "number" },
+          "aggression_level": { "type": "string" }
+        }
+      },
+      "FishCreate": {
+        "type": "object",
+        "required": ["aquarium_id", "species_id"],
+        "properties": {
+          "aquarium_id": { "type": "integer" },
+          "species_id": { "type": "integer" },
+          "nickname": { "type": "string" }
+        }
+      },
+      "FishResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "aquarium_id": { "type": "integer" },
+          "nickname": { "type": "string" },
+          "species": { "$ref": "#/components/schemas/SpeciesResponse" }
+        }
+      },
+      "AquariumResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "user_id": { "type": "integer" },
+          "volume_liters": { "type": "number" },
+          "target_ph": { "type": "number" },
+          "target_temp_c": { "type": "number" },
+          "target_ammonia": { "type": "number" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "fish_list": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/FishResponse" }
+          }
+        }
+      },
+      "CompatibilityCheckRequest": {
+        "type": "object",
+        "required": ["aquarium_id", "species_id"],
+        "properties": {
+          "aquarium_id": { "type": "integer" },
+          "species_id": { "type": "integer" }
+        }
+      },
+      "CompatibilityCheckResponse": {
+        "type": "object",
+        "properties": {
+          "compatible": { "type": "boolean" },
+          "reasons": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      },
+      "TelemetryPayload": {
+        "type": "object",
+        "required": ["aquarium_id", "ph", "temp_c", "ammonia"],
+        "properties": {
+          "aquarium_id": { "type": "integer" },
+          "ph": { "type": "number" },
+          "temp_c": { "type": "number" },
+          "ammonia": { "type": "number" }
+        }
+      }
+    }
+  }
+}

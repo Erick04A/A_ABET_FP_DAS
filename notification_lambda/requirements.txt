@@ -1,0 +1,2 @@
+# No se requieren dependencias externas.
+# La función Lambda utiliza la biblioteca estándar de Python (urllib, json, os).

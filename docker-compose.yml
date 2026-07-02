@@ -1,0 +1,145 @@
+version: '3.8'
+
+services:
+  postgres_db:
+    image: postgres:15-alpine
+    container_name: aquasmart_postgres
+    environment:
+      POSTGRES_USER: aquasmart_user
+      POSTGRES_PASSWORD: aquasmart_password
+      POSTGRES_DB: aquasmart_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init_db:/docker-entrypoint-initdb.d
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  redis_cache:
+    image: redis:7-alpine
+    container_name: aquasmart_redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  influx_db:
+    image: influxdb:2.7-alpine
+    container_name: aquasmart_influx
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=aquasmart_admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=aquasmart_influx_password
+      - DOCKER_INFLUXDB_INIT_ORG=aquasmart_org
+      - DOCKER_INFLUXDB_INIT_BUCKET=telemetry_bucket
+      - DOCKER_INFLUXDB_INIT_RETENTION=30d
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=aquasmart_secret_token_12345
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  rabbitmq_broker:
+    image: rabbitmq:3-management-alpine
+    container_name: aquasmart_rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  core_service:
+    build:
+      context: ./core_service
+    container_name: aquasmart_core
+    environment:
+      - DATABASE_URL=postgresql://aquasmart_user:aquasmart_password@postgres_db:5432/aquasmart_db
+      - REDIS_URL=redis://redis_cache:6379/0
+      - PYTHONUNBUFFERED=1
+    ports:
+      - "8001:8000"
+    depends_on:
+      - postgres_db
+      - redis_cache
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  ingestion_service:
+    build:
+      context: ./ingestion_service
+    container_name: aquasmart_ingestion
+    environment:
+      - INFLUXDB_URL=http://influx_db:8086
+      - INFLUXDB_TOKEN=aquasmart_secret_token_12345
+      - INFLUXDB_ORG=aquasmart_org
+      - INFLUXDB_BUCKET=telemetry_bucket
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq_broker:5672/
+      - CORE_SERVICE_URL=http://core_service:8000
+      - PYTHONUNBUFFERED=1
+    ports:
+      - "8002:8000"
+    depends_on:
+      - influx_db
+      - rabbitmq_broker
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  localstack:
+    image: localstack/localstack:3.8.0
+    container_name: aquasmart_localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=lambda
+      - LAMBDA_DOCKER_NETWORK=aquasmart_net
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock"
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  alert_bridge:
+    build:
+      context: ./alert_bridge
+    container_name: aquasmart_bridge
+    environment:
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq_broker:5672/
+      - LOCALSTACK_URL=http://localstack:4566
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      - rabbitmq_broker
+      - localstack
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+  api_gateway:
+    build:
+      context: ./api_gateway
+    container_name: aquasmart_gateway
+    ports:
+      - "8000:8000"
+    depends_on:
+      - core_service
+      - ingestion_service
+    restart: unless-stopped
+    networks:
+      - aquasmart_network
+
+volumes:
+  postgres_data:
+  influxdb_data:
+
+networks:
+  aquasmart_network:
+    name: aquasmart_net
+    driver: bridge
